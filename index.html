@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Una sorpresa para Santa</title>
   <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
@@ -30,7 +31,7 @@
     </div>
   </div>
   <div id="controles" hidden><span id="estado" role="status">Busca la carta 🎄</span></div>
-  <button id="sonido" hidden>🔊 Activar sonido</button>
+  <button id="sonido" hidden>▶ Reproducir con sonido</button>
 
   <a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no"
     color-space="sRGB" renderer="colorManagement: true; antialias: true"
@@ -56,6 +57,39 @@
     const estado = document.querySelector('#estado');
     const sonido = document.querySelector('#sonido');
     let detectada = false;
+    let audioActivado = false;
+    let pausaPendiente;
+    let iniciado = false;
+    let intentando = false;
+    let ultimoTiempo = 0;
+    let ultimoAvance = performance.now();
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+
+    function actualizarBoton() {
+      sonido.textContent = video.paused || video.ended ? '▶ Reproducir con sonido' :
+        (video.muted ? '🔊 Activar sonido' : '🔇 Silenciar');
+    }
+
+    function reproducir() {
+      if (intentando) return;
+      intentando = true;
+      let promesa;
+      try { promesa = video.play(); } catch (error) {
+        intentando = false;
+        estado.textContent = 'Toca para reproducir';
+        actualizarBoton();
+        return;
+      }
+      Promise.resolve(promesa).then(() => {
+        ultimoAvance = performance.now();
+        actualizarBoton();
+      }).catch(() => {
+        if (detectada) estado.textContent = 'Toca para reproducir';
+        actualizarBoton();
+      }).finally(() => { intentando = false; });
+    }
 
     // Conserva la proporción del video dentro de los renglones.
     function ajustarVideo() {
@@ -83,6 +117,9 @@
       }
       comenzar.disabled = true;
       aviso.textContent = 'Solicitando acceso a la cámara…';
+      // Inicia el elemento multimedia dentro del gesto del usuario, antes de esperar la cámara.
+      video.muted = true;
+      reproducir();
       try {
         await escena.systems['mindar-image-system'].start();
       } catch (error) {
@@ -91,6 +128,7 @@
     });
 
     function falloCamara() {
+      video.pause();
       inicio.hidden = false;
       comenzar.disabled = false;
       aviso.textContent = 'No se pudo iniciar la cámara. Revisa los permisos, los archivos y el navegador.';
@@ -100,36 +138,75 @@
       inicio.hidden = true;
       controles.hidden = false;
       estado.textContent = 'Enfoca toda la carta 🎄';
+      if (!detectada) video.pause();
     });
 
     objetivo.addEventListener('targetFound', () => {
       detectada = true;
+      clearTimeout(pausaPendiente);
       estado.textContent = '¡Sorpresa! 🎁';
       sonido.hidden = false;
-      video.play().catch(() => {
-        video.muted = true;
-        sonido.textContent = '▶ Reproducir con sonido';
-        video.play().catch(() => { estado.textContent = 'Toca el botón para reproducir'; });
-      });
+      if (!iniciado) {
+        iniciado = true;
+        if (video.readyState >= 1) video.currentTime = 0;
+      }
+      video.muted = !audioActivado;
+      actualizarBoton();
+      if (video.paused) reproducir();
     });
     objetivo.addEventListener('targetLost', () => {
       detectada = false;
-      video.pause();
-      sonido.hidden = true;
-      estado.textContent = 'Enfoca toda la carta 🎄';
+      // Evita interrumpir el video por pérdidas muy breves de seguimiento.
+      clearTimeout(pausaPendiente);
+      pausaPendiente = setTimeout(() => {
+        if (detectada) return;
+        video.pause();
+        sonido.hidden = true;
+        estado.textContent = 'Enfoca toda la carta 🎄';
+      }, 900);
     });
 
-    sonido.addEventListener('click', async () => {
+    sonido.addEventListener('click', () => {
       if (!detectada) return;
-      video.muted = !video.muted;
-      try {
-        await video.play();
-        sonido.textContent = video.muted ? '🔊 Activar sonido' : '🔇 Silenciar';
-      } catch (error) {
+      const estabaPausado = video.paused;
+      if (estabaPausado || video.muted || !audioActivado || performance.now() - ultimoAvance > 3500) {
+        const primeraVez = !audioActivado;
+        if (!estabaPausado && performance.now() - ultimoAvance > 3500) video.pause();
+        audioActivado = true;
+        video.muted = false;
+        if (primeraVez && video.readyState >= 1) video.currentTime = 0;
+        // play() se llama directamente durante el toque, sin esperar otras promesas.
+        intentando = false;
+        reproducir();
+      } else {
+        audioActivado = false;
         video.muted = true;
-        sonido.textContent = '▶ Reproducir con sonido';
+      }
+      actualizarBoton();
+    });
+
+    video.addEventListener('playing', () => {
+      ultimoAvance = performance.now();
+      if (detectada) estado.textContent = '¡Sorpresa! 🎁';
+      actualizarBoton();
+    });
+    video.addEventListener('pause', actualizarBoton);
+    video.addEventListener('volumechange', actualizarBoton);
+    video.addEventListener('timeupdate', () => {
+      if (video.currentTime !== ultimoTiempo) {
+        ultimoTiempo = video.currentTime;
+        ultimoAvance = performance.now();
       }
     });
+    // Si el navegador indica que reproduce, pero el tiempo no avanza, permite reintentar.
+    setInterval(() => {
+      if (!detectada) return;
+      if (video.paused || performance.now() - ultimoAvance > 3500) {
+        sonido.hidden = false;
+        sonido.textContent = '▶ Reproducir con sonido';
+        estado.textContent = 'Toca para reproducir';
+      }
+    }, 1000);
     video.addEventListener('error', () => {
       aviso.textContent = 'Revisa que video.mp4 esté en la carpeta y sea compatible.';
       estado.textContent = 'No se pudo cargar video.mp4';
