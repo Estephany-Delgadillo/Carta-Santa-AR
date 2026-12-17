@@ -1,75 +1,997 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+
 <title>Una sorpresa para Santa</title>
+
 <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
 <style>
-*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:#163e65}
-#inicio{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#163e65;color:white;text-align:center}
-#inicio>div{max-width:380px} button{border:0;border-radius:16px;background:#eaf3ff;color:#163e65;padding:14px 20px;font-size:16px;font-weight:700;cursor:pointer}button:disabled{opacity:.6}
-#controles{position:fixed;z-index:6;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));text-align:center;pointer-events:none}
-#estado{display:inline-block;background:#163e65e8;color:white;padding:10px 16px;border-radius:20px}#sonido{position:fixed;z-index:6;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap}
-#capa{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}#video{position:absolute;left:0;top:0;width:320px;height:240px;transform-origin:0 0;object-fit:contain;background:black;pointer-events:none;visibility:hidden}
-#version{font-size:11px;opacity:.75} [hidden]{display:none!important}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: system-ui, sans-serif;
+    background: transparent !important;
+}
+
+body {
+    position: relative;
+    isolation: isolate;
+}
+
+/* Contenedor de realidad aumentada */
+
+#ar-contenedor {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    z-index: 0;
+    isolation: isolate;
+}
+
+/* Cámara generada automáticamente por MindAR */
+
+#ar-contenedor > video {
+    position: absolute !important;
+    z-index: 0 !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: none;
+    background: transparent !important;
+}
+
+/* Escena de realidad aumentada */
+
+a-scene {
+    position: absolute !important;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    z-index: 1 !important;
+    background: transparent !important;
+    pointer-events: none;
+}
+
+/* El canvas se conserva para calcular la proyección */
+
+.a-canvas {
+    background: transparent !important;
+    opacity: 0 !important;
+    pointer-events: none;
+}
+
+/* Pantalla de bienvenida */
+
+#inicio {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: #163e65;
+    color: white;
+    text-align: center;
+}
+
+#inicio > div {
+    max-width: 380px;
+}
+
+button {
+    border: 0;
+    border-radius: 16px;
+    background: #eaf3ff;
+    color: #163e65;
+    padding: 14px 20px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+}
+
+/* Mensaje superior */
+
+#controles {
+    position: fixed;
+    z-index: 6;
+    left: 12px;
+    right: 12px;
+    top: max(12px, env(safe-area-inset-top));
+    text-align: center;
+    pointer-events: none;
+}
+
+#estado {
+    display: inline-block;
+    background: #163e65e8;
+    color: white;
+    padding: 10px 16px;
+    border-radius: 20px;
+}
+
+/* Botón de sonido */
+
+#sonido {
+    position: fixed;
+    z-index: 6;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+/* Capa del video de Santa */
+
+#capa {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    overflow: hidden;
+    background: transparent;
+}
+
+#video {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 320px;
+    height: 240px;
+    transform-origin: 0 0;
+    object-fit: contain;
+    background: black;
+    pointer-events: none;
+    visibility: hidden;
+    -webkit-transform-origin: 0 0;
+}
+
+#version {
+    font-size: 11px;
+    opacity: 0.75;
+}
+
+[hidden] {
+    display: none !important;
+}
+
 </style>
 </head>
+
 <body>
-<div id="inicio"><div><div style="font-size:64px">🎅🏻</div><h1>Una sorpresa para Santa</h1><p>Activa la cámara y enfoca toda la carta, incluyendo los dibujos de abajo.</p><button id="comenzar" disabled>Activar cámara</button><p id="aviso" role="status">Preparando la sorpresa…</p><p id="version">Versión 4 · Video nativo</p></div></div>
-<div id="controles" hidden><span id="estado" role="status">Busca la carta 🎄</span></div>
-<div id="capa"><video id="video" src="./video.mp4" preload="auto" playsinline webkit-playsinline loop></video></div>
-<button id="sonido" hidden>▶ Reproducir con sonido</button>
-<a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no" color-space="sRGB" renderer="colorManagement: true; antialias: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
-<a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
-<a-entity id="objetivo" mindar-image-target="targetIndex: 0"></a-entity>
-</a-scene>
+
+<!-- Pantalla de bienvenida -->
+
+<div id="inicio">
+
+    <div>
+
+        <div style="font-size:64px">
+            🎅🏻
+        </div>
+
+        <h1>Una sorpresa para Santa</h1>
+
+        <p>
+            Activa la cámara y enfoca toda la carta,
+            incluyendo los dibujos de abajo.
+        </p>
+
+        <button id="comenzar" disabled>
+            Activar cámara
+        </button>
+
+        <p id="aviso" role="status">
+            Preparando la sorpresa…
+        </p>
+
+        <p id="version">
+            Versión 5 · Cámara corregida
+        </p>
+
+    </div>
+
+</div>
+
+<!-- Mensaje de estado -->
+
+<div id="controles" hidden>
+
+    <span id="estado" role="status">
+        Busca la carta 🎄
+    </span>
+
+</div>
+
+<!-- Video de Santa -->
+
+<div id="capa">
+
+    <video
+        id="video"
+        src="./video.mp4"
+        preload="auto"
+        playsinline
+        webkit-playsinline
+        loop>
+    </video>
+
+</div>
+
+<button id="sonido" hidden>
+    ▶ Reproducir con sonido
+</button>
+
+<!-- Contenedor de la cámara y realidad aumentada -->
+
+<div id="ar-contenedor">
+
+    <a-scene
+        embedded
+        mindar-image="
+            imageTargetSrc: ./targets.mind;
+            autoStart: false;
+            uiLoading: no;
+            uiScanning: no;
+            uiError: no"
+        color-space="sRGB"
+        renderer="
+            colorManagement: true;
+            antialias: true"
+        vr-mode-ui="enabled: false"
+        xr-mode-ui="enabled: false"
+        device-orientation-permission-ui="enabled: false">
+
+        <a-camera
+            position="0 0 0"
+            look-controls="enabled: false">
+        </a-camera>
+
+        <a-entity
+            id="objetivo"
+            mindar-image-target="targetIndex: 0">
+        </a-entity>
+
+    </a-scene>
+
+</div>
+
 <script>
-const escena=document.querySelector('a-scene'), objetivo=document.querySelector('#objetivo'), video=document.querySelector('#video');
-const inicio=document.querySelector('#inicio'), comenzar=document.querySelector('#comenzar'), aviso=document.querySelector('#aviso'), controles=document.querySelector('#controles'), estado=document.querySelector('#estado'), sonido=document.querySelector('#sonido');
-let detectada=false, listo=false, iniciado=false, perdio=null, ancho=0.73, alto=0.52, W=320, H=240, ultimoTiempo=0, ultimoAvance=0;
-video.playsInline=true; video.muted=false;
-function ajustar(){if(!video.videoWidth||!video.videoHeight)return; const r=video.videoWidth/video.videoHeight; ancho=Math.min(0.73,0.52*r);alto=ancho/r;H=W/r;video.style.width=W+'px';video.style.height=H+'px';}
-video.addEventListener('loadedmetadata',ajustar); ajustar();
-function habilitar(){comenzar.disabled=false;aviso.textContent='Todo listo.';}
-if(escena.hasLoaded)habilitar();else escena.addEventListener('loaded',habilitar,{once:true});
-function fallo(){listo=false;inicio.hidden=false;comenzar.disabled=false;aviso.textContent='No se pudo iniciar la cámara. Revisa los permisos.';}
-comenzar.addEventListener('click',async()=>{if(!window.isSecureContext||!navigator.mediaDevices){aviso.textContent='Abre la página desde HTTPS.';return;}comenzar.disabled=true;aviso.textContent='Solicitando acceso a la cámara…';try{await escena.systems['mindar-image-system'].start();}catch(e){fallo();}});
-escena.addEventListener('arError',fallo);
-escena.addEventListener('arReady',()=>{listo=true;inicio.hidden=true;controles.hidden=false;estado.textContent=detectada?'¡Sorpresa! 🎁':'Enfoca toda la carta 🎄';});
-function boton(){sonido.textContent=video.paused?'▶ Reproducir con sonido':video.muted?'🔊 Activar sonido':'🔇 Silenciar';}
-function reproducir(){let p;try{p=video.play();}catch(e){estado.textContent='No se pudo reproducir: '+e.name;return;}Promise.resolve(p).then(()=>{ultimoAvance=performance.now();if(detectada)estado.textContent='¡Sorpresa! 🎁';boton();}).catch(e=>{if(detectada)estado.textContent=e.name==='NotAllowedError'?'Toca Reproducir con sonido':'Error de video: '+e.name;boton();});}
-objetivo.addEventListener('targetFound',()=>{detectada=true;clearTimeout(perdio);sonido.hidden=false;estado.textContent=iniciado?'¡Sorpresa! 🎁':'Toca Reproducir con sonido';boton();});
-objetivo.addEventListener('targetLost',()=>{detectada=false;clearTimeout(perdio);perdio=setTimeout(()=>{if(detectada)return;video.style.visibility='hidden';video.pause();sonido.hidden=true;estado.textContent='Enfoca toda la carta 🎄';},450);});
-sonido.addEventListener('click',()=>{if(!detectada)return;if(video.paused||!iniciado||performance.now()-ultimoAvance>3500){iniciado=true;video.muted=false;reproducir();}else if(video.muted){video.muted=false;reproducir();}else{video.muted=true;}boton();});
-video.addEventListener('playing',()=>{ultimoAvance=performance.now();boton();});video.addEventListener('pause',boton);video.addEventListener('volumechange',boton);
-video.addEventListener('timeupdate',()=>{if(video.currentTime!==ultimoTiempo){ultimoTiempo=video.currentTime;ultimoAvance=performance.now();}});
-video.addEventListener('error',()=>{estado.textContent='Error al cargar video.mp4 ('+(video.error?.code||'?')+')';});
-setInterval(()=>{if(detectada&&iniciado&&!video.paused&&performance.now()-ultimoAvance>3500){estado.textContent='Video detenido. Toca para reintentar.';sonido.textContent='▶ Reproducir con sonido';}},1000);
-// Proyecta las cuatro esquinas del video sobre la cámara y calcula una homografía CSS.
-function proyectar(){
- if(!detectada||!listo||!escena.camera||!escena.canvas)return;
- const cam=escena.camera, obj=objetivo.object3D, rect=escena.canvas.getBoundingClientRect();
- if(!rect.width||!rect.height)return;
- obj.updateWorldMatrix(true,false); cam.updateWorldMatrix(true,false);cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
- const cy=0.59,z=0.002;
- const esquinas=[[-ancho/2,cy+alto/2],[ancho/2,cy+alto/2],[ancho/2,cy-alto/2],[-ancho/2,cy-alto/2]];
- const p=esquinas.map(([x,y])=>{const v=new AFRAME.THREE.Vector3(x,y,z).applyMatrix4(obj.matrixWorld).project(cam);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2,z:v.z};});
- if(p.some(v=>!Number.isFinite(v.x)||!Number.isFinite(v.y)||v.z < -1||v.z>1)){video.style.visibility='hidden';return;}
- const [a,b,c,d]=p;
- const dx1=b.x-c.x,dx2=d.x-c.x,dx3=a.x-b.x+c.x-d.x;
- const dy1=b.y-c.y,dy2=d.y-c.y,dy3=a.y-b.y+c.y-d.y;
- const det=dx1*dy2-dx2*dy1;
- if(Math.abs(det)<0.001){video.style.visibility='hidden';return;}
- const g=(dx3*dy2-dx2*dy3)/det,h=(dx1*dy3-dx3*dy1)/det;
- const A=b.x-a.x+g*b.x,B=d.x-a.x+h*d.x,D=b.y-a.y+g*b.y,E=d.y-a.y+h*d.y;
- const m=[A/W,D/W,0,g/W,B/H,E/H,0,h/H,0,0,1,0,a.x,a.y,0,1];
- if(m.some(x=>!Number.isFinite(x)))return;
- video.style.transform='matrix3d('+m.join(',')+')';video.style.visibility='visible';
+
+// Elementos principales
+
+const escena = document.querySelector('a-scene');
+const objetivo = document.querySelector('#objetivo');
+const video = document.querySelector('#video');
+
+const inicio = document.querySelector('#inicio');
+const comenzar = document.querySelector('#comenzar');
+const aviso = document.querySelector('#aviso');
+const controles = document.querySelector('#controles');
+const estado = document.querySelector('#estado');
+const sonido = document.querySelector('#sonido');
+
+
+// Variables de control
+
+let detectada = false;
+let listo = false;
+let iniciado = false;
+let iniciando = false;
+let perdio = null;
+
+let ancho = 0.73;
+let alto = 0.52;
+
+let W = 320;
+let H = 240;
+
+let ultimoTiempo = 0;
+let ultimoAvance = 0;
+
+
+// Configuración del video de Santa
+
+video.playsInline = true;
+video.muted = false;
+
+video.setAttribute('playsinline', '');
+video.setAttribute('webkit-playsinline', '');
+
+
+// Ajustar las dimensiones del video
+
+function ajustar() {
+
+    if (!video.videoWidth || !video.videoHeight) {
+        return;
+    }
+
+    const r = video.videoWidth / video.videoHeight;
+
+    ancho = Math.min(0.73, 0.52 * r);
+    alto = ancho / r;
+
+    H = W / r;
+
+    video.style.width = W + 'px';
+    video.style.height = H + 'px';
+
 }
-function cuadro(){requestAnimationFrame(cuadro);proyectar();}requestAnimationFrame(cuadro);
+
+video.addEventListener('loadedmetadata', ajustar);
+
+ajustar();
+
+
+// Habilitar el botón de inicio
+
+function habilitar() {
+
+    comenzar.disabled = false;
+
+    aviso.textContent = 'Todo listo.';
+
+}
+
+if (escena.hasLoaded) {
+
+    habilitar();
+
+} else {
+
+    escena.addEventListener(
+        'loaded',
+        habilitar,
+        { once: true }
+    );
+
+}
+
+
+// Configurar la cámara creada por MindAR
+
+function configurarCamara() {
+
+    const sistema = escena.systems['mindar-image-system'];
+
+    if (!sistema || !sistema.video) {
+        return null;
+    }
+
+    const camara = sistema.video;
+
+    camara.muted = true;
+    camara.defaultMuted = true;
+    camara.autoplay = true;
+    camara.playsInline = true;
+
+    camara.setAttribute('muted', '');
+    camara.setAttribute('autoplay', '');
+    camara.setAttribute('playsinline', '');
+    camara.setAttribute('webkit-playsinline', '');
+
+    camara.style.zIndex = '0';
+    camara.style.opacity = '1';
+    camara.style.visibility = 'visible';
+    camara.style.pointerEvents = 'none';
+    camara.style.background = 'transparent';
+
+    return camara;
+
+}
+
+
+// Manejo de errores
+
+function fallo(error) {
+
+    console.error('Error de realidad aumentada:', error);
+
+    listo = false;
+    iniciando = false;
+    detectada = false;
+
+    clearTimeout(perdio);
+
+    video.pause();
+    video.style.visibility = 'hidden';
+
+    const sistema = escena.systems['mindar-image-system'];
+
+    if (sistema && sistema.video) {
+
+        const camara = sistema.video;
+
+        if (camara.srcObject) {
+
+            camara.srcObject.getTracks().forEach(track => {
+                track.stop();
+            });
+
+        }
+
+        camara.remove();
+        sistema.video = null;
+
+    }
+
+    inicio.hidden = false;
+    controles.hidden = true;
+    sonido.hidden = true;
+
+    comenzar.disabled = false;
+
+    aviso.textContent =
+        'No se pudo iniciar la cámara. Revisa los permisos e inténtalo nuevamente.';
+
+}
+
+
+// Activar la cámara
+
+comenzar.addEventListener('click', () => {
+
+    if (iniciando || listo) {
+        return;
+    }
+
+    if (
+        !window.isSecureContext ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+    ) {
+
+        aviso.textContent =
+            'Abre la página desde una conexión HTTPS en Safari o Chrome.';
+
+        return;
+
+    }
+
+    iniciando = true;
+    comenzar.disabled = true;
+
+    aviso.textContent =
+        'Solicitando acceso a la cámara…';
+
+    try {
+
+        const sistema =
+            escena.systems['mindar-image-system'];
+
+        if (!sistema) {
+
+            throw new Error('MindAR no está disponible.');
+
+        }
+
+        // MindAR administra la cámara trasera
+
+        sistema.start();
+
+        // Corregir las propiedades de la cámara
+
+        configurarCamara();
+
+    } catch (error) {
+
+        fallo(error);
+
+    }
+
+});
+
+
+// Error de realidad aumentada
+
+escena.addEventListener('arError', fallo);
+
+
+// Cámara preparada
+
+escena.addEventListener('arReady', () => {
+
+    const camara = configurarCamara();
+
+    // Mantener transparente la escena de A-Frame
+
+    escena.object3D.background = null;
+
+    if (escena.renderer) {
+
+        escena.renderer.setClearColor(0x000000, 0);
+
+    }
+
+    if (escena.canvas) {
+
+        escena.canvas.style.background = 'transparent';
+        escena.canvas.style.opacity = '0';
+
+    }
+
+    // Solicitar la reproducción de la cámara
+
+    if (camara) {
+
+        camara.play().catch(error => {
+
+            console.error(
+                'Error al reproducir la cámara:',
+                error
+            );
+
+            if (!detectada) {
+
+                estado.textContent =
+                    'No se pudo mostrar la cámara. Recarga la página.';
+
+            }
+
+        });
+
+    }
+
+    listo = true;
+    iniciando = false;
+
+    inicio.hidden = true;
+    controles.hidden = false;
+
+    estado.textContent = detectada
+        ? '¡Sorpresa! 🎁'
+        : 'Enfoca toda la carta 🎄';
+
+});
+
+
+// Actualizar el botón de sonido
+
+function boton() {
+
+    if (video.paused) {
+
+        sonido.textContent =
+            '▶ Reproducir con sonido';
+
+    } else if (video.muted) {
+
+        sonido.textContent =
+            '🔊 Activar sonido';
+
+    } else {
+
+        sonido.textContent =
+            '🔇 Silenciar';
+
+    }
+
+}
+
+
+// Reproducir el video
+
+function reproducir() {
+
+    let reproduccion;
+
+    try {
+
+        reproduccion = video.play();
+
+    } catch (error) {
+
+        estado.textContent =
+            'No se pudo reproducir: ' + error.name;
+
+        return;
+
+    }
+
+    Promise.resolve(reproduccion)
+
+        .then(() => {
+
+            ultimoAvance = performance.now();
+
+            if (detectada) {
+
+                estado.textContent =
+                    '¡Sorpresa! 🎁';
+
+            }
+
+            boton();
+
+        })
+
+        .catch(error => {
+
+            console.error(
+                'Error de reproducción:',
+                error
+            );
+
+            if (detectada) {
+
+                estado.textContent =
+                    error.name === 'NotAllowedError'
+                    ? 'Toca Reproducir con sonido'
+                    : 'Error de video: ' + error.name;
+
+            }
+
+            boton();
+
+        });
+
+}
+
+
+// Detectar la carta
+
+objetivo.addEventListener('targetFound', () => {
+
+    detectada = true;
+
+    clearTimeout(perdio);
+
+    sonido.hidden = false;
+
+    estado.textContent = video.paused
+        ? 'Toca Reproducir con sonido'
+        : '¡Sorpresa! 🎁';
+
+    boton();
+
+});
+
+
+// Cuando se pierde la carta
+
+objetivo.addEventListener('targetLost', () => {
+
+    detectada = false;
+
+    clearTimeout(perdio);
+
+    video.style.visibility = 'hidden';
+
+    perdio = setTimeout(() => {
+
+        if (detectada) {
+            return;
+        }
+
+        video.style.visibility = 'hidden';
+
+        video.pause();
+
+        sonido.hidden = true;
+
+        estado.textContent =
+            'Enfoca toda la carta 🎄';
+
+    }, 450);
+
+});
+
+
+// Control de reproducción y sonido
+
+sonido.addEventListener('click', () => {
+
+    if (!detectada) {
+        return;
+    }
+
+    if (
+        video.paused ||
+        !iniciado ||
+        performance.now() - ultimoAvance > 3500
+    ) {
+
+        iniciado = true;
+
+        video.muted = false;
+
+        reproducir();
+
+    } else if (video.muted) {
+
+        video.muted = false;
+
+        reproducir();
+
+    } else {
+
+        video.muted = true;
+
+    }
+
+    boton();
+
+});
+
+
+// Eventos del video
+
+video.addEventListener('playing', () => {
+
+    ultimoAvance = performance.now();
+
+    boton();
+
+});
+
+video.addEventListener('pause', boton);
+
+video.addEventListener('volumechange', boton);
+
+video.addEventListener('timeupdate', () => {
+
+    if (video.currentTime !== ultimoTiempo) {
+
+        ultimoTiempo = video.currentTime;
+
+        ultimoAvance = performance.now();
+
+    }
+
+});
+
+
+// Errores del archivo MP4
+
+video.addEventListener('error', () => {
+
+    console.error('Error del archivo MP4:', video.error);
+
+    estado.textContent =
+        'Error al cargar video.mp4 (' +
+        (video.error?.code || '?') +
+        ')';
+
+});
+
+
+// Detectar si el video se detuvo
+
+setInterval(() => {
+
+    if (
+        detectada &&
+        iniciado &&
+        !video.paused &&
+        performance.now() - ultimoAvance > 3500
+    ) {
+
+        estado.textContent =
+            'Video detenido. Toca para reintentar.';
+
+        sonido.textContent =
+            '▶ Reproducir con sonido';
+
+    }
+
+}, 1000);
+
+
+// Proyectar el video sobre la carta
+
+function proyectar() {
+
+    if (
+        !detectada ||
+        !listo ||
+        !escena.camera ||
+        !escena.canvas
+    ) {
+        return;
+    }
+
+    const cam = escena.camera;
+    const obj = objetivo.object3D;
+
+    const rect =
+        escena.canvas.getBoundingClientRect();
+
+    if (!rect.width || !rect.height) {
+        return;
+    }
+
+    obj.updateWorldMatrix(true, false);
+
+    cam.updateWorldMatrix(true, false);
+
+    cam.matrixWorldInverse
+        .copy(cam.matrixWorld)
+        .invert();
+
+    // Posición del video sobre la carta
+
+    const cy = 0.59;
+    const z = 0.002;
+
+    // Esquinas del video
+
+    const esquinas = [
+
+        [-ancho / 2, cy + alto / 2],
+
+        [ancho / 2, cy + alto / 2],
+
+        [ancho / 2, cy - alto / 2],
+
+        [-ancho / 2, cy - alto / 2]
+
+    ];
+
+    // Proyección de coordenadas 3D a 2D
+
+    const p = esquinas.map(([x, y]) => {
+
+        const v = new AFRAME.THREE.Vector3(x, y, z)
+
+            .applyMatrix4(obj.matrixWorld)
+
+            .project(cam);
+
+        return {
+
+            x: rect.left +
+               (v.x + 1) * rect.width / 2,
+
+            y: rect.top +
+               (1 - v.y) * rect.height / 2,
+
+            z: v.z
+
+        };
+
+    });
+
+    // Validar coordenadas
+
+    if (
+
+        p.some(v =>
+
+            !Number.isFinite(v.x) ||
+
+            !Number.isFinite(v.y) ||
+
+            !Number.isFinite(v.z) ||
+
+            v.z < -1 ||
+
+            v.z > 1
+
+        )
+
+    ) {
+
+        video.style.visibility = 'hidden';
+
+        return;
+
+    }
+
+    const [a, b, c, d] = p;
+
+    // Calcular la homografía
+
+    const dx1 = b.x - c.x;
+    const dx2 = d.x - c.x;
+    const dx3 = a.x - b.x + c.x - d.x;
+
+    const dy1 = b.y - c.y;
+    const dy2 = d.y - c.y;
+    const dy3 = a.y - b.y + c.y - d.y;
+
+    const det = dx1 * dy2 - dx2 * dy1;
+
+    if (Math.abs(det) < 0.001) {
+
+        video.style.visibility = 'hidden';
+
+        return;
+
+    }
+
+    const g =
+        (dx3 * dy2 - dx2 * dy3) / det;
+
+    const h =
+        (dx1 * dy3 - dx3 * dy1) / det;
+
+    const A = b.x - a.x + g * b.x;
+
+    const B = d.x - a.x + h * d.x;
+
+    const D = b.y - a.y + g * b.y;
+
+    const E = d.y - a.y + h * d.y;
+
+    // Matriz de transformación CSS
+
+    const m = [
+
+        A / W,
+        D / W,
+        0,
+        g / W,
+
+        B / H,
+        E / H,
+        0,
+        h / H,
+
+        0,
+        0,
+        1,
+        0,
+
+        a.x,
+        a.y,
+        0,
+        1
+
+    ];
+
+    if (m.some(x => !Number.isFinite(x))) {
+
+        video.style.visibility = 'hidden';
+
+        return;
+
+    }
+
+    const transformacion =
+        'matrix3d(' + m.join(',') + ')';
+
+    video.style.transform = transformacion;
+
+    video.style.webkitTransform = transformacion;
+
+    video.style.visibility = 'visible';
+
+}
+
+
+// Actualización continua de la proyección
+
+function cuadro() {
+
+    requestAnimationFrame(cuadro);
+
+    proyectar();
+
+}
+
+requestAnimationFrame(cuadro);
+
 </script>
+
 </body>
 </html>
