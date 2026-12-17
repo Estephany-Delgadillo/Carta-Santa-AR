@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Una sorpresa para Santa</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; background: #163e65; }
+    #inicio { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: #163e65; color: white; text-align: center; }
+    #inicio > div { max-width: 380px; }
+    button { border: 0; border-radius: 16px; background: #eaf3ff; color: #163e65; padding: 14px 20px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; }
+    #controles { position: fixed; z-index: 5; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); text-align: center; pointer-events: none; }
+    #estado { display: inline-block; background: #163e65e8; color: white; padding: 10px 16px; border-radius: 20px; }
+    #sonido { position: fixed; z-index: 5; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); white-space: nowrap; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="inicio">
+    <div>
+      <div style="font-size:64px">🎅🏻</div>
+      <h1>Una sorpresa para Santa</h1>
+      <p>Activa la cámara y enfoca toda la carta, incluyendo los dibujos de abajo.</p>
+      <button id="comenzar" disabled>Activar cámara</button>
+      <p id="aviso" role="status">Preparando la sorpresa…</p>
+    </div>
+  </div>
+  <div id="controles" hidden><span id="estado" role="status">Busca la carta 🎄</span></div>
+  <button id="sonido" hidden>🔊 Activar sonido</button>
+
+  <a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no"
+    color-space="sRGB" renderer="colorManagement: true; antialias: true"
+    vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+    <a-assets timeout="10000">
+      <video id="video" src="./video.mp4" preload="auto" playsinline webkit-playsinline muted loop></video>
+    </a-assets>
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+    <a-entity id="objetivo" mindar-image-target="targetIndex: 0">
+      <a-video id="pantalla" src="#video" position="0 0.59 0.002" width="0.73" height="0.52" material="shader: flat; side: double"></a-video>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    const escena = document.querySelector('a-scene');
+    const objetivo = document.querySelector('#objetivo');
+    const video = document.querySelector('#video');
+    const pantalla = document.querySelector('#pantalla');
+    const inicio = document.querySelector('#inicio');
+    const comenzar = document.querySelector('#comenzar');
+    const aviso = document.querySelector('#aviso');
+    const controles = document.querySelector('#controles');
+    const estado = document.querySelector('#estado');
+    const sonido = document.querySelector('#sonido');
+    let detectada = false;
+
+    // Conserva la proporción del video dentro de los renglones.
+    function ajustarVideo() {
+      if (!video.videoWidth || !video.videoHeight) return;
+      const proporcion = video.videoWidth / video.videoHeight;
+      const ancho = Math.min(0.73, 0.52 * proporcion);
+      pantalla.setAttribute('width', ancho);
+      pantalla.setAttribute('height', ancho / proporcion);
+    }
+    video.addEventListener('loadedmetadata', ajustarVideo);
+    ajustarVideo();
+    video.muted = true;
+
+    function listo() {
+      comenzar.disabled = false;
+      aviso.textContent = 'Todo listo.';
+    }
+    if (escena.hasLoaded) listo();
+    else escena.addEventListener('loaded', listo, { once: true });
+
+    comenzar.addEventListener('click', async () => {
+      if (!window.isSecureContext || !navigator.mediaDevices) {
+        aviso.textContent = 'Abre la página desde localhost o una dirección HTTPS.';
+        return;
+      }
+      comenzar.disabled = true;
+      aviso.textContent = 'Solicitando acceso a la cámara…';
+      try {
+        await escena.systems['mindar-image-system'].start();
+      } catch (error) {
+        falloCamara();
+      }
+    });
+
+    function falloCamara() {
+      inicio.hidden = false;
+      comenzar.disabled = false;
+      aviso.textContent = 'No se pudo iniciar la cámara. Revisa los permisos, los archivos y el navegador.';
+    }
+    escena.addEventListener('arError', falloCamara);
+    escena.addEventListener('arReady', () => {
+      inicio.hidden = true;
+      controles.hidden = false;
+      estado.textContent = 'Enfoca toda la carta 🎄';
+    });
+
+    objetivo.addEventListener('targetFound', () => {
+      detectada = true;
+      estado.textContent = '¡Sorpresa! 🎁';
+      sonido.hidden = false;
+      video.play().catch(() => {
+        video.muted = true;
+        sonido.textContent = '▶ Reproducir con sonido';
+        video.play().catch(() => { estado.textContent = 'Toca el botón para reproducir'; });
+      });
+    });
+    objetivo.addEventListener('targetLost', () => {
+      detectada = false;
+      video.pause();
+      sonido.hidden = true;
+      estado.textContent = 'Enfoca toda la carta 🎄';
+    });
+
+    sonido.addEventListener('click', async () => {
+      if (!detectada) return;
+      video.muted = !video.muted;
+      try {
+        await video.play();
+        sonido.textContent = video.muted ? '🔊 Activar sonido' : '🔇 Silenciar';
+      } catch (error) {
+        video.muted = true;
+        sonido.textContent = '▶ Reproducir con sonido';
+      }
+    });
+    video.addEventListener('error', () => {
+      aviso.textContent = 'Revisa que video.mp4 esté en la carpeta y sea compatible.';
+      estado.textContent = 'No se pudo cargar video.mp4';
+    });
+  </script>
+</body>
+</html>
