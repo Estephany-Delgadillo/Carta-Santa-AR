@@ -1,216 +1,75 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Una sorpresa para Santa</title>
-  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; background: #163e65; }
-    #inicio { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: #163e65; color: white; text-align: center; }
-    #inicio > div { max-width: 380px; }
-    button { border: 0; border-radius: 16px; background: #eaf3ff; color: #163e65; padding: 14px 20px; font-size: 16px; font-weight: 700; cursor: pointer; }
-    button:disabled { opacity: .6; }
-    #controles { position: fixed; z-index: 5; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); text-align: center; pointer-events: none; }
-    #estado { display: inline-block; background: #163e65e8; color: white; padding: 10px 16px; border-radius: 20px; }
-    #sonido { position: fixed; z-index: 5; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); white-space: nowrap; }
-    [hidden] { display: none !important; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Una sorpresa para Santa</title>
+<script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<style>
+*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:#163e65}
+#inicio{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#163e65;color:white;text-align:center}
+#inicio>div{max-width:380px} button{border:0;border-radius:16px;background:#eaf3ff;color:#163e65;padding:14px 20px;font-size:16px;font-weight:700;cursor:pointer}button:disabled{opacity:.6}
+#controles{position:fixed;z-index:6;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));text-align:center;pointer-events:none}
+#estado{display:inline-block;background:#163e65e8;color:white;padding:10px 16px;border-radius:20px}#sonido{position:fixed;z-index:6;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap}
+#capa{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}#video{position:absolute;left:0;top:0;width:320px;height:240px;transform-origin:0 0;object-fit:contain;background:black;pointer-events:none;visibility:hidden}
+#version{font-size:11px;opacity:.75} [hidden]{display:none!important}
+</style>
 </head>
 <body>
-  <div id="inicio">
-    <div>
-      <div style="font-size:64px">🎅🏻</div>
-      <h1>Una sorpresa para Santa</h1>
-      <p>Activa la cámara y enfoca toda la carta, incluyendo los dibujos de abajo.</p>
-      <button id="comenzar" disabled>Activar cámara</button>
-      <p id="aviso" role="status">Preparando la sorpresa…</p>
-    </div>
-  </div>
-  <div id="controles" hidden><span id="estado" role="status">Busca la carta 🎄</span></div>
-  <button id="sonido" hidden>▶ Reproducir con sonido</button>
-
-  <a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no"
-    color-space="sRGB" renderer="colorManagement: true; antialias: true"
-    vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
-    <a-assets timeout="10000">
-      <video id="video" src="./video.mp4" preload="auto" playsinline webkit-playsinline muted loop></video>
-    </a-assets>
-    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
-    <a-entity id="objetivo" mindar-image-target="targetIndex: 0">
-      <a-video id="pantalla" src="#video" position="0 0.59 0.002" width="0.73" height="0.52" material="shader: flat; side: double"></a-video>
-    </a-entity>
-  </a-scene>
-
-  <script>
-    const escena = document.querySelector('a-scene');
-    const objetivo = document.querySelector('#objetivo');
-    const video = document.querySelector('#video');
-    const pantalla = document.querySelector('#pantalla');
-    const inicio = document.querySelector('#inicio');
-    const comenzar = document.querySelector('#comenzar');
-    const aviso = document.querySelector('#aviso');
-    const controles = document.querySelector('#controles');
-    const estado = document.querySelector('#estado');
-    const sonido = document.querySelector('#sonido');
-    let detectada = false;
-    let audioActivado = false;
-    let pausaPendiente;
-    let iniciado = false;
-    let intentando = false;
-    let ultimoTiempo = 0;
-    let ultimoAvance = performance.now();
-    video.playsInline = true;
-    video.setAttribute('playsinline', '');
-    video.setAttribute('webkit-playsinline', '');
-
-    function actualizarBoton() {
-      sonido.textContent = video.paused || video.ended ? '▶ Reproducir con sonido' :
-        (video.muted ? '🔊 Activar sonido' : '🔇 Silenciar');
-    }
-
-    function reproducir() {
-      if (intentando) return;
-      intentando = true;
-      let promesa;
-      try { promesa = video.play(); } catch (error) {
-        intentando = false;
-        estado.textContent = 'Toca para reproducir';
-        actualizarBoton();
-        return;
-      }
-      Promise.resolve(promesa).then(() => {
-        ultimoAvance = performance.now();
-        actualizarBoton();
-      }).catch(() => {
-        if (detectada) estado.textContent = 'Toca para reproducir';
-        actualizarBoton();
-      }).finally(() => { intentando = false; });
-    }
-
-    // Conserva la proporción del video dentro de los renglones.
-    function ajustarVideo() {
-      if (!video.videoWidth || !video.videoHeight) return;
-      const proporcion = video.videoWidth / video.videoHeight;
-      const ancho = Math.min(0.73, 0.52 * proporcion);
-      pantalla.setAttribute('width', ancho);
-      pantalla.setAttribute('height', ancho / proporcion);
-    }
-    video.addEventListener('loadedmetadata', ajustarVideo);
-    ajustarVideo();
-    video.muted = true;
-
-    function listo() {
-      comenzar.disabled = false;
-      aviso.textContent = 'Todo listo.';
-    }
-    if (escena.hasLoaded) listo();
-    else escena.addEventListener('loaded', listo, { once: true });
-
-    comenzar.addEventListener('click', async () => {
-      if (!window.isSecureContext || !navigator.mediaDevices) {
-        aviso.textContent = 'Abre la página desde localhost o una dirección HTTPS.';
-        return;
-      }
-      comenzar.disabled = true;
-      aviso.textContent = 'Solicitando acceso a la cámara…';
-      // Inicia el elemento multimedia dentro del gesto del usuario, antes de esperar la cámara.
-      video.muted = true;
-      reproducir();
-      try {
-        await escena.systems['mindar-image-system'].start();
-      } catch (error) {
-        falloCamara();
-      }
-    });
-
-    function falloCamara() {
-      video.pause();
-      inicio.hidden = false;
-      comenzar.disabled = false;
-      aviso.textContent = 'No se pudo iniciar la cámara. Revisa los permisos, los archivos y el navegador.';
-    }
-    escena.addEventListener('arError', falloCamara);
-    escena.addEventListener('arReady', () => {
-      inicio.hidden = true;
-      controles.hidden = false;
-      estado.textContent = 'Enfoca toda la carta 🎄';
-      if (!detectada) video.pause();
-    });
-
-    objetivo.addEventListener('targetFound', () => {
-      detectada = true;
-      clearTimeout(pausaPendiente);
-      estado.textContent = '¡Sorpresa! 🎁';
-      sonido.hidden = false;
-      if (!iniciado) {
-        iniciado = true;
-        if (video.readyState >= 1) video.currentTime = 0;
-      }
-      video.muted = !audioActivado;
-      actualizarBoton();
-      if (video.paused) reproducir();
-    });
-    objetivo.addEventListener('targetLost', () => {
-      detectada = false;
-      // Evita interrumpir el video por pérdidas muy breves de seguimiento.
-      clearTimeout(pausaPendiente);
-      pausaPendiente = setTimeout(() => {
-        if (detectada) return;
-        video.pause();
-        sonido.hidden = true;
-        estado.textContent = 'Enfoca toda la carta 🎄';
-      }, 900);
-    });
-
-    sonido.addEventListener('click', () => {
-      if (!detectada) return;
-      const estabaPausado = video.paused;
-      if (estabaPausado || video.muted || !audioActivado || performance.now() - ultimoAvance > 3500) {
-        const primeraVez = !audioActivado;
-        if (!estabaPausado && performance.now() - ultimoAvance > 3500) video.pause();
-        audioActivado = true;
-        video.muted = false;
-        if (primeraVez && video.readyState >= 1) video.currentTime = 0;
-        // play() se llama directamente durante el toque, sin esperar otras promesas.
-        intentando = false;
-        reproducir();
-      } else {
-        audioActivado = false;
-        video.muted = true;
-      }
-      actualizarBoton();
-    });
-
-    video.addEventListener('playing', () => {
-      ultimoAvance = performance.now();
-      if (detectada) estado.textContent = '¡Sorpresa! 🎁';
-      actualizarBoton();
-    });
-    video.addEventListener('pause', actualizarBoton);
-    video.addEventListener('volumechange', actualizarBoton);
-    video.addEventListener('timeupdate', () => {
-      if (video.currentTime !== ultimoTiempo) {
-        ultimoTiempo = video.currentTime;
-        ultimoAvance = performance.now();
-      }
-    });
-    // Si el navegador indica que reproduce, pero el tiempo no avanza, permite reintentar.
-    setInterval(() => {
-      if (!detectada) return;
-      if (video.paused || performance.now() - ultimoAvance > 3500) {
-        sonido.hidden = false;
-        sonido.textContent = '▶ Reproducir con sonido';
-        estado.textContent = 'Toca para reproducir';
-      }
-    }, 1000);
-    video.addEventListener('error', () => {
-      aviso.textContent = 'Revisa que video.mp4 esté en la carpeta y sea compatible.';
-      estado.textContent = 'No se pudo cargar video.mp4';
-    });
-  </script>
+<div id="inicio"><div><div style="font-size:64px">🎅🏻</div><h1>Una sorpresa para Santa</h1><p>Activa la cámara y enfoca toda la carta, incluyendo los dibujos de abajo.</p><button id="comenzar" disabled>Activar cámara</button><p id="aviso" role="status">Preparando la sorpresa…</p><p id="version">Versión 4 · Video nativo</p></div></div>
+<div id="controles" hidden><span id="estado" role="status">Busca la carta 🎄</span></div>
+<div id="capa"><video id="video" src="./video.mp4" preload="auto" playsinline webkit-playsinline loop></video></div>
+<button id="sonido" hidden>▶ Reproducir con sonido</button>
+<a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no" color-space="sRGB" renderer="colorManagement: true; antialias: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+<a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+<a-entity id="objetivo" mindar-image-target="targetIndex: 0"></a-entity>
+</a-scene>
+<script>
+const escena=document.querySelector('a-scene'), objetivo=document.querySelector('#objetivo'), video=document.querySelector('#video');
+const inicio=document.querySelector('#inicio'), comenzar=document.querySelector('#comenzar'), aviso=document.querySelector('#aviso'), controles=document.querySelector('#controles'), estado=document.querySelector('#estado'), sonido=document.querySelector('#sonido');
+let detectada=false, listo=false, iniciado=false, perdio=null, ancho=0.73, alto=0.52, W=320, H=240, ultimoTiempo=0, ultimoAvance=0;
+video.playsInline=true; video.muted=false;
+function ajustar(){if(!video.videoWidth||!video.videoHeight)return; const r=video.videoWidth/video.videoHeight; ancho=Math.min(0.73,0.52*r);alto=ancho/r;H=W/r;video.style.width=W+'px';video.style.height=H+'px';}
+video.addEventListener('loadedmetadata',ajustar); ajustar();
+function habilitar(){comenzar.disabled=false;aviso.textContent='Todo listo.';}
+if(escena.hasLoaded)habilitar();else escena.addEventListener('loaded',habilitar,{once:true});
+function fallo(){listo=false;inicio.hidden=false;comenzar.disabled=false;aviso.textContent='No se pudo iniciar la cámara. Revisa los permisos.';}
+comenzar.addEventListener('click',async()=>{if(!window.isSecureContext||!navigator.mediaDevices){aviso.textContent='Abre la página desde HTTPS.';return;}comenzar.disabled=true;aviso.textContent='Solicitando acceso a la cámara…';try{await escena.systems['mindar-image-system'].start();}catch(e){fallo();}});
+escena.addEventListener('arError',fallo);
+escena.addEventListener('arReady',()=>{listo=true;inicio.hidden=true;controles.hidden=false;estado.textContent=detectada?'¡Sorpresa! 🎁':'Enfoca toda la carta 🎄';});
+function boton(){sonido.textContent=video.paused?'▶ Reproducir con sonido':video.muted?'🔊 Activar sonido':'🔇 Silenciar';}
+function reproducir(){let p;try{p=video.play();}catch(e){estado.textContent='No se pudo reproducir: '+e.name;return;}Promise.resolve(p).then(()=>{ultimoAvance=performance.now();if(detectada)estado.textContent='¡Sorpresa! 🎁';boton();}).catch(e=>{if(detectada)estado.textContent=e.name==='NotAllowedError'?'Toca Reproducir con sonido':'Error de video: '+e.name;boton();});}
+objetivo.addEventListener('targetFound',()=>{detectada=true;clearTimeout(perdio);sonido.hidden=false;estado.textContent=iniciado?'¡Sorpresa! 🎁':'Toca Reproducir con sonido';boton();});
+objetivo.addEventListener('targetLost',()=>{detectada=false;clearTimeout(perdio);perdio=setTimeout(()=>{if(detectada)return;video.style.visibility='hidden';video.pause();sonido.hidden=true;estado.textContent='Enfoca toda la carta 🎄';},450);});
+sonido.addEventListener('click',()=>{if(!detectada)return;if(video.paused||!iniciado||performance.now()-ultimoAvance>3500){iniciado=true;video.muted=false;reproducir();}else if(video.muted){video.muted=false;reproducir();}else{video.muted=true;}boton();});
+video.addEventListener('playing',()=>{ultimoAvance=performance.now();boton();});video.addEventListener('pause',boton);video.addEventListener('volumechange',boton);
+video.addEventListener('timeupdate',()=>{if(video.currentTime!==ultimoTiempo){ultimoTiempo=video.currentTime;ultimoAvance=performance.now();}});
+video.addEventListener('error',()=>{estado.textContent='Error al cargar video.mp4 ('+(video.error?.code||'?')+')';});
+setInterval(()=>{if(detectada&&iniciado&&!video.paused&&performance.now()-ultimoAvance>3500){estado.textContent='Video detenido. Toca para reintentar.';sonido.textContent='▶ Reproducir con sonido';}},1000);
+// Proyecta las cuatro esquinas del video sobre la cámara y calcula una homografía CSS.
+function proyectar(){
+ if(!detectada||!listo||!escena.camera||!escena.canvas)return;
+ const cam=escena.camera, obj=objetivo.object3D, rect=escena.canvas.getBoundingClientRect();
+ if(!rect.width||!rect.height)return;
+ obj.updateWorldMatrix(true,false); cam.updateWorldMatrix(true,false);cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+ const cy=0.59,z=0.002;
+ const esquinas=[[-ancho/2,cy+alto/2],[ancho/2,cy+alto/2],[ancho/2,cy-alto/2],[-ancho/2,cy-alto/2]];
+ const p=esquinas.map(([x,y])=>{const v=new AFRAME.THREE.Vector3(x,y,z).applyMatrix4(obj.matrixWorld).project(cam);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2,z:v.z};});
+ if(p.some(v=>!Number.isFinite(v.x)||!Number.isFinite(v.y)||v.z < -1||v.z>1)){video.style.visibility='hidden';return;}
+ const [a,b,c,d]=p;
+ const dx1=b.x-c.x,dx2=d.x-c.x,dx3=a.x-b.x+c.x-d.x;
+ const dy1=b.y-c.y,dy2=d.y-c.y,dy3=a.y-b.y+c.y-d.y;
+ const det=dx1*dy2-dx2*dy1;
+ if(Math.abs(det)<0.001){video.style.visibility='hidden';return;}
+ const g=(dx3*dy2-dx2*dy3)/det,h=(dx1*dy3-dx3*dy1)/det;
+ const A=b.x-a.x+g*b.x,B=d.x-a.x+h*d.x,D=b.y-a.y+g*b.y,E=d.y-a.y+h*d.y;
+ const m=[A/W,D/W,0,g/W,B/H,E/H,0,h/H,0,0,1,0,a.x,a.y,0,1];
+ if(m.some(x=>!Number.isFinite(x)))return;
+ video.style.transform='matrix3d('+m.join(',')+')';video.style.visibility='visible';
+}
+function cuadro(){requestAnimationFrame(cuadro);proyectar();}requestAnimationFrame(cuadro);
+</script>
 </body>
 </html>
